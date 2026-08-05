@@ -5,6 +5,7 @@ abstract class PlayerEngine {
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);
+  Future<void> setVolume(double volume);
   Stream<Duration> get positionStream;
   Stream<bool> get playingStream;
   Stream<bool> get completedStream;
@@ -21,6 +22,7 @@ class FakePlayerEngine implements PlayerEngine {
   /// When true, `seek` records the call but does NOT move the position stream,
   /// simulating an engine that drops a seek issued before it is ready.
   bool dropSeeks = false;
+  double volume = 100;
   final _position = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
   final _completed = StreamController<bool>.broadcast();
@@ -43,6 +45,11 @@ class FakePlayerEngine implements PlayerEngine {
     seekedTo = position;
     seekCount++;
     if (!dropSeeks) _position.add(position);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    this.volume = volume;
   }
 
   @override

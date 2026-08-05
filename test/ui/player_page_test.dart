@@ -7,8 +7,23 @@ import 'package:jump_player/state/playback_providers.dart';
 import 'package:jump_player/state/window_providers.dart';
 import 'package:jump_player/ui/control_bar.dart';
 import 'package:jump_player/ui/player_page.dart';
+import 'package:jump_player/ui/video_stage.dart';
 
 void main() {
+  testWidgets('PlayerPage 的内容完全由 VideoStage 承载（悬浮控制栏已含片头片尾标记）', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerEngineProvider.overrideWithValue(FakePlayerEngine()),
+          windowControllerProvider.overrideWithValue(FakeWindowController()),
+        ],
+        child: const MaterialApp(home: PlayerPage()),
+      ),
+    );
+
+    expect(find.byType(VideoStage), findsOneWidget);
+  });
+
   testWidgets('renders ControlBar', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

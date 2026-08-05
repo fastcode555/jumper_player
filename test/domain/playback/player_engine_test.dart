@@ -54,5 +54,14 @@ void main() {
       await e.seek(const Duration(seconds: 90));
       expect(e.seekedTo, const Duration(seconds: 90));
     });
+
+    test('FakePlayerEngine records setVolume calls', () async {
+      final e = FakePlayerEngine();
+      addTearDown(e.dispose);
+      await e.setVolume(0);
+      expect(e.volume, 0);
+      await e.setVolume(100);
+      expect(e.volume, 100);
+    });
   });
 }

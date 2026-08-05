@@ -20,16 +20,23 @@ class PlaybackQueueState {
   bool get hasNext => currentIndex >= 0 && currentIndex < episodes.length - 1;
   bool get hasPrevious => currentIndex > 0;
 
-  String? get currentGroupDirPath {
+  SeriesGroup? get _currentGroup {
     final s = series;
     if (s == null || currentIndex < 0) return null;
     var idx = currentIndex;
     for (final g in s.groups) {
-      if (idx < g.episodes.length) return g.dirPath;
+      if (idx < g.episodes.length) return g;
       idx -= g.episodes.length;
     }
     return null;
   }
+
+  String? get currentGroupDirPath => _currentGroup?.dirPath;
+
+  /// The current episode's show name (e.g. "生命书") — the group title, not
+  /// [Series.name], which is just the library root folder (e.g. "Downloads")
+  /// and may bundle multiple shows.
+  String? get currentGroupTitle => _currentGroup?.title;
 }
 
 class PlaybackQueueController extends StateNotifier<PlaybackQueueState> {

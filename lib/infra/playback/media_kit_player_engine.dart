@@ -25,6 +25,9 @@ class MediaKitPlayerEngine implements PlayerEngine {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
+  Future<void> setVolume(double volume) => _player.setVolume(volume);
+
+  @override
   Stream<Duration> get positionStream => _player.stream.position;
 
   @override

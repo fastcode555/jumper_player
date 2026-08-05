@@ -111,4 +111,38 @@ void main() {
     await c.playAt(0);
     expect(container.read(playbackQueueProvider).currentGroupDirPath, '/x/A');
   });
+
+  test('currentGroupTitle 返回当前集所在分组的标题，而不是库根目录名', () async {
+    // The library root (e.g. a generic "Downloads" folder) can contain
+    // multiple show subfolders; the group title (e.g. "生命书") is the
+    // actual show name, not Series.name (the root folder's own name).
+    final series = Series(
+      name: 'Downloads',
+      rootPath: '/Downloads',
+      groups: [
+        SeriesGroup(
+          title: '生命书',
+          dirPath: '/Downloads/生命书',
+          episodes: [
+            Episode(
+                path: '/Downloads/生命书/e1.mkv',
+                fileName: 'e1.mkv',
+                episodeNumber: 1),
+          ],
+        ),
+        SeriesGroup(
+          title: 'B',
+          dirPath: '/Downloads/B',
+          episodes: [
+            Episode(path: '/Downloads/B/e1.mkv', fileName: 'e1.mkv', episodeNumber: 1),
+          ],
+        ),
+      ],
+    );
+    final c = container.read(playbackQueueProvider.notifier);
+    await c.loadSeries(series);
+    expect(container.read(playbackQueueProvider).currentGroupTitle, '生命书');
+    await c.playAt(1);
+    expect(container.read(playbackQueueProvider).currentGroupTitle, 'B');
+  });
 }
