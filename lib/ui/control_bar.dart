@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:jump_player/domain/playback/audio_track.dart';
 import 'package:jump_player/domain/playback/skip_config.dart';
 import 'package:jump_player/state/library_actions.dart';
 import 'package:jump_player/state/playback_providers.dart';
@@ -95,6 +96,8 @@ class _ControlBarState extends ConsumerState<ControlBar> {
     final isFullScreen = ref.watch(isFullScreenProvider);
     final autoAdvance = ref.watch(autoAdvanceProvider);
     final isMuted = ref.watch(isMutedProvider);
+    final audioTracks = ref.watch(audioTracksProvider).value ?? const [];
+    final currentAudioTrack = ref.watch(currentAudioTrackProvider).value;
     final position = ref.watch(positionProvider).value ?? Duration.zero;
     final duration = ref.watch(durationProvider).value ?? Duration.zero;
 
@@ -246,6 +249,32 @@ class _ControlBarState extends ConsumerState<ControlBar> {
                         await engine.setVolume(next ? 0 : 100);
                       },
                     ),
+                    if (audioTracks.length > 1)
+                      PopupMenuButton<AudioTrackInfo>(
+                        tooltip: '音轨',
+                        icon: const Icon(Icons.multitrack_audio,
+                            color: Colors.white),
+                        onSelected: (track) => engine.setAudioTrack(track),
+                        itemBuilder: (context) => [
+                          for (final t in audioTracks)
+                            PopupMenuItem(
+                              value: t,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    t == currentAudioTrack
+                                        ? Icons.check
+                                        : null,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(t.label),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     IconButton(
                       tooltip: autoAdvance ? '自动连播：开' : '自动连播：关',
                       color: autoAdvance ? Colors.white : Colors.white38,

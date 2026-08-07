@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jump_player/domain/playback/audio_track.dart';
 import 'package:jump_player/domain/playback/player_engine.dart';
 
 void main() {
@@ -62,6 +63,39 @@ void main() {
       expect(e.volume, 0);
       await e.setVolume(100);
       expect(e.volume, 100);
+    });
+
+    test('emitAudioTracks pushes onto audioTracksStream', () async {
+      final e = FakePlayerEngine();
+      addTearDown(e.dispose);
+      const tracks = [
+        AudioTrackInfo(id: '1', title: '中文'),
+        AudioTrackInfo(id: '2', title: 'English'),
+      ];
+      final f = expectLater(e.audioTracksStream, emits(tracks));
+      e.emitAudioTracks(tracks);
+      await f;
+    });
+
+    test('setAudioTrack records the call and emits on currentAudioTrackStream',
+        () async {
+      final e = FakePlayerEngine();
+      addTearDown(e.dispose);
+      const track = AudioTrackInfo(id: '2', title: 'English');
+      final f = expectLater(e.currentAudioTrackStream, emits(track));
+      await e.setAudioTrack(track);
+      expect(e.audioTrackSet, track);
+      await f;
+    });
+  });
+
+  group('AudioTrackInfo', () {
+    test('equality is based on id only', () {
+      const a = AudioTrackInfo(id: '1', title: '中文');
+      const b = AudioTrackInfo(id: '1', title: 'Chinese');
+      const c = AudioTrackInfo(id: '2', title: '中文');
+      expect(a, b);
+      expect(a, isNot(c));
     });
   });
 }

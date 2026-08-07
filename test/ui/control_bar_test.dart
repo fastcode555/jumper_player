@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:jump_player/domain/library/library_models.dart';
+import 'package:jump_player/domain/playback/audio_track.dart';
 import 'package:jump_player/domain/playback/player_engine.dart';
 import 'package:jump_player/domain/window/window_controller.dart';
 import 'package:jump_player/state/playback_providers.dart';
@@ -120,6 +121,56 @@ void main() {
     slider.onChangeEnd?.call(600);
     await tester.pump();
     expect(engine.seekedTo, const Duration(seconds: 600));
+  });
+
+  testWidgets('只有一条音轨时不显示音轨切换按钮', (tester) async {
+    final engine = FakePlayerEngine();
+    final container = buildContainer(engine: engine);
+    addTearDown(container.dispose);
+
+    await pumpControlBar(tester, container);
+    engine.emitAudioTracks(const [AudioTrackInfo(id: '1', title: '中文')]);
+    await tester.pump();
+
+    expect(find.byTooltip('音轨'), findsNothing);
+  });
+
+  testWidgets('没有音轨信息时不显示音轨切换按钮', (tester) async {
+    final container = buildContainer();
+    addTearDown(container.dispose);
+
+    await pumpControlBar(tester, container);
+    await tester.pump();
+
+    expect(find.byTooltip('音轨'), findsNothing);
+  });
+
+  testWidgets('有多条音轨时显示切换按钮，选择后调用 engine.setAudioTrack', (tester) async {
+    final engine = FakePlayerEngine();
+    final container = buildContainer(engine: engine);
+    addTearDown(container.dispose);
+
+    await pumpControlBar(tester, container);
+    engine.emitAudioTracks(const [
+      AudioTrackInfo(id: '1', title: '中文'),
+      AudioTrackInfo(id: '2', title: 'English'),
+    ]);
+    engine.emitCurrentAudioTrack(const AudioTrackInfo(id: '1', title: '中文'));
+    await tester.pump();
+
+    final wrapFinder = find.byType(Wrap);
+    expect(
+      find.descendant(of: wrapFinder, matching: find.byTooltip('音轨')),
+      findsOneWidget,
+      reason: '音轨切换按钮应在左侧 Wrap 按钮组内，紧邻静音按钮',
+    );
+
+    await tester.tap(find.byTooltip('音轨'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+
+    expect(engine.audioTrackSet, const AudioTrackInfo(id: '2', title: 'English'));
   });
 
   testWidgets('控制栏含剧集列表与命名配置按钮', (tester) async {

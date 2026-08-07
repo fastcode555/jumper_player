@@ -1,5 +1,6 @@
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:jump_player/domain/playback/audio_track.dart';
 import 'package:jump_player/domain/playback/player_engine.dart';
 
 class MediaKitPlayerEngine implements PlayerEngine {
@@ -28,6 +29,11 @@ class MediaKitPlayerEngine implements PlayerEngine {
   Future<void> setVolume(double volume) => _player.setVolume(volume);
 
   @override
+  Future<void> setAudioTrack(AudioTrackInfo track) => _player.setAudioTrack(
+        AudioTrack(track.id, track.title, track.language),
+      );
+
+  @override
   Stream<Duration> get positionStream => _player.stream.position;
 
   @override
@@ -38,6 +44,24 @@ class MediaKitPlayerEngine implements PlayerEngine {
 
   @override
   Stream<Duration> get durationStream => _player.stream.duration;
+
+  @override
+  Stream<List<AudioTrackInfo>> get audioTracksStream =>
+      _player.stream.tracks.map(
+        (t) => t.audio
+            .where((a) => a.id != 'auto' && a.id != 'no')
+            .map((a) => AudioTrackInfo(
+                id: a.id, title: a.title, language: a.language))
+            .toList(),
+      );
+
+  @override
+  Stream<AudioTrackInfo> get currentAudioTrackStream =>
+      _player.stream.track.map((t) => AudioTrackInfo(
+            id: t.audio.id,
+            title: t.audio.title,
+            language: t.audio.language,
+          ));
 
   @override
   Future<void> dispose() => _player.dispose();

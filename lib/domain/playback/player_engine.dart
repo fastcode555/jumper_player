@@ -1,15 +1,20 @@
 import 'dart:async';
 
+import 'package:jump_player/domain/playback/audio_track.dart';
+
 abstract class PlayerEngine {
   Future<void> open(String filePath);
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);
   Future<void> setVolume(double volume);
+  Future<void> setAudioTrack(AudioTrackInfo track);
   Stream<Duration> get positionStream;
   Stream<bool> get playingStream;
   Stream<bool> get completedStream;
   Stream<Duration> get durationStream;
+  Stream<List<AudioTrackInfo>> get audioTracksStream;
+  Stream<AudioTrackInfo> get currentAudioTrackStream;
   Future<void> dispose();
 }
 
@@ -23,10 +28,13 @@ class FakePlayerEngine implements PlayerEngine {
   /// simulating an engine that drops a seek issued before it is ready.
   bool dropSeeks = false;
   double volume = 100;
+  AudioTrackInfo? audioTrackSet;
   final _position = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
   final _completed = StreamController<bool>.broadcast();
   final _duration = StreamController<Duration>.broadcast();
+  final _audioTracks = StreamController<List<AudioTrackInfo>>.broadcast();
+  final _currentAudioTrack = StreamController<AudioTrackInfo>.broadcast();
 
   @override
   Future<void> open(String filePath) async {
@@ -53,6 +61,12 @@ class FakePlayerEngine implements PlayerEngine {
   }
 
   @override
+  Future<void> setAudioTrack(AudioTrackInfo track) async {
+    audioTrackSet = track;
+    _currentAudioTrack.add(track);
+  }
+
+  @override
   Stream<Duration> get positionStream => _position.stream;
 
   @override
@@ -64,11 +78,24 @@ class FakePlayerEngine implements PlayerEngine {
   @override
   Stream<Duration> get durationStream => _duration.stream;
 
+  @override
+  Stream<List<AudioTrackInfo>> get audioTracksStream => _audioTracks.stream;
+
+  @override
+  Stream<AudioTrackInfo> get currentAudioTrackStream =>
+      _currentAudioTrack.stream;
+
   void emitCompleted([bool value = true]) => _completed.add(value);
 
   void emitDuration(Duration d) => _duration.add(d);
 
   void emitPosition(Duration p) => _position.add(p);
+
+  void emitAudioTracks(List<AudioTrackInfo> tracks) =>
+      _audioTracks.add(tracks);
+
+  void emitCurrentAudioTrack(AudioTrackInfo track) =>
+      _currentAudioTrack.add(track);
 
   @override
   Future<void> dispose() async {
@@ -76,5 +103,7 @@ class FakePlayerEngine implements PlayerEngine {
     await _playing.close();
     await _completed.close();
     await _duration.close();
+    await _audioTracks.close();
+    await _currentAudioTrack.close();
   }
 }
