@@ -145,6 +145,33 @@ void main() {
     expect(find.byTooltip('音轨'), findsNothing);
   });
 
+  testWidgets('倍速按钮在 Wrap 内，选择后调用 engine.setRate', (tester) async {
+    final engine = FakePlayerEngine();
+    final container = buildContainer(engine: engine);
+    addTearDown(container.dispose);
+
+    await pumpControlBar(tester, container);
+
+    final wrapFinder = find.byType(Wrap);
+    expect(
+      find.descendant(of: wrapFinder, matching: find.byTooltip('倍速')),
+      findsOneWidget,
+    );
+    expect(find.text('1x'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('倍速'));
+    await tester.pumpAndSettle();
+    for (final label in ['0.5x', '0.75x', '1.25x', '1.5x', '2x', '3x']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('1.5x'));
+    await tester.pumpAndSettle();
+
+    expect(engine.rate, 1.5);
+    expect(container.read(playbackRateProvider), 1.5);
+    expect(find.text('1.5x'), findsOneWidget);
+  });
+
   testWidgets('有多条音轨时显示切换按钮，选择后调用 engine.setAudioTrack', (tester) async {
     final engine = FakePlayerEngine();
     final container = buildContainer(engine: engine);

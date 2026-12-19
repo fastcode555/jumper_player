@@ -34,6 +34,9 @@ class MediaKitPlayerEngine implements PlayerEngine {
       );
 
   @override
+  Future<void> setRate(double rate) => _player.setRate(rate);
+
+  @override
   Stream<Duration> get positionStream => _player.stream.position;
 
   @override

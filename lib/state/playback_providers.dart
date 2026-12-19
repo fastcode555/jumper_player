@@ -34,3 +34,10 @@ final audioTracksProvider = StreamProvider<List<AudioTrackInfo>>((ref) {
 final currentAudioTrackProvider = StreamProvider<AudioTrackInfo>((ref) {
   return ref.watch(playerEngineProvider).currentAudioTrackStream;
 });
+
+/// Playback speeds offered in the control bar's speed menu.
+const playbackRates = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
+
+/// Current playback speed. mpv keeps its speed across `open()`, so this
+/// stays in sync when switching episodes without re-applying it.
+final playbackRateProvider = StateProvider<double>((ref) => 1.0);

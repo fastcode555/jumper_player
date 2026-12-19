@@ -15,6 +15,9 @@ class _FakeLibraryActions implements LibraryActions {
   Future<void> openFolder(String path) async {}
 
   @override
+  Future<void> restoreLastFolder() async {}
+
+  @override
   Future<void> reapplyCurrent() async {
     throw Exception('folder unmounted');
   }

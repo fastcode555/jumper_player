@@ -41,6 +41,19 @@ void main() {
     expect(container.read(playbackQueueProvider).currentIndex, 0);
   });
 
+  test('loadSeries(autoPlay: false) opens the episode without playing',
+      () async {
+    final c = container.read(playbackQueueProvider.notifier);
+    var played = false;
+    final sub = fake.playingStream.listen((p) => played = played || p);
+    addTearDown(sub.cancel);
+    await c.loadSeries(_series(), startAt: 1, autoPlay: false);
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.openedPath, '/x/e2.mkv');
+    expect(container.read(playbackQueueProvider).currentIndex, 1);
+    expect(played, isFalse);
+  });
+
   test('next and previous walk the list', () async {
     final c = container.read(playbackQueueProvider.notifier);
     await c.loadSeries(_series());

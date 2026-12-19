@@ -7,13 +7,17 @@ final configStoreProvider =
 
 class NameCleanConfigController extends StateNotifier<NameCleanConfig> {
   NameCleanConfigController(this._store) : super(NameCleanConfig.defaults) {
-    _load();
+    ready = _load();
   }
 
   final PreferencesConfigStore _store;
 
+  /// Completes once the persisted config has been loaded into [state].
+  late final Future<void> ready;
+
   Future<void> _load() async {
-    state = await _store.load();
+    final loaded = await _store.load();
+    if (mounted) state = loaded;
   }
 
   Future<void> save(NameCleanConfig config) async {

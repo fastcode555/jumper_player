@@ -1,14 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:jump_player/state/library_actions.dart';
 import 'package:jump_player/state/skip_watcher.dart';
 import 'package:jump_player/ui/video_stage.dart';
 
-class PlayerPage extends ConsumerWidget {
+class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlayerPage> createState() => _PlayerPageState();
+}
+
+class _PlayerPageState extends ConsumerState<PlayerPage> {
+  @override
+  void initState() {
+    super.initState();
+    // Reload the folder from the last session (paused, not auto-playing).
+    Future.microtask(() async {
+      try {
+        await ref.read(libraryActionsProvider).restoreLastFolder();
+      } catch (e) {
+        debugPrint('restoreLastFolder failed: $e');
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(skipWatcherProvider);
+    ref.watch(lastEpisodePersisterProvider);
 
     return const Scaffold(
       backgroundColor: Colors.black,

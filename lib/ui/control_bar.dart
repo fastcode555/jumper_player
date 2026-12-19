@@ -22,6 +22,23 @@ String _formatDuration(Duration d) {
   return hours > 0 ? '$hours:$mm:$ss' : '$minutes:$ss';
 }
 
+/// 1.0 -> "1x", 1.25 -> "1.25x", 0.5 -> "0.5x".
+String _formatRate(double r) {
+  final s = r.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  return '${s}x';
+}
+
+Widget _checkedLabel(String label, bool checked) {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(checked ? Icons.check : null, size: 16),
+      const SizedBox(width: 8),
+      Text(label),
+    ],
+  );
+}
+
 class ControlBar extends ConsumerStatefulWidget {
   const ControlBar({super.key});
 
@@ -98,6 +115,7 @@ class _ControlBarState extends ConsumerState<ControlBar> {
     final isMuted = ref.watch(isMutedProvider);
     final audioTracks = ref.watch(audioTracksProvider).value ?? const [];
     final currentAudioTrack = ref.watch(currentAudioTrackProvider).value;
+    final rate = ref.watch(playbackRateProvider);
     final position = ref.watch(positionProvider).value ?? Duration.zero;
     final duration = ref.watch(durationProvider).value ?? Duration.zero;
 
@@ -259,22 +277,36 @@ class _ControlBarState extends ConsumerState<ControlBar> {
                           for (final t in audioTracks)
                             PopupMenuItem(
                               value: t,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    t == currentAudioTrack
-                                        ? Icons.check
-                                        : null,
-                                    size: 16,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(t.label),
-                                ],
-                              ),
+                              child: _checkedLabel(
+                                  t.label, t == currentAudioTrack),
                             ),
                         ],
                       ),
+                    PopupMenuButton<double>(
+                      tooltip: '倍速',
+                      initialValue: rate,
+                      onSelected: (value) async {
+                        ref.read(playbackRateProvider.notifier).state = value;
+                        await engine.setRate(value);
+                      },
+                      itemBuilder: (context) => [
+                        for (final r in playbackRates)
+                          PopupMenuItem(
+                            value: r,
+                            child: _checkedLabel(_formatRate(r), r == rate),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 12),
+                        child: Text(
+                          _formatRate(rate),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
                     IconButton(
                       tooltip: autoAdvance ? '自动连播：开' : '自动连播：关',
                       color: autoAdvance ? Colors.white : Colors.white38,

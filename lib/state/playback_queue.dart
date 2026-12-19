@@ -56,11 +56,15 @@ class PlaybackQueueController extends StateNotifier<PlaybackQueueState> {
   bool autoNext = true;
   bool _advancing = false;
 
-  Future<void> loadSeries(Series series, {int startAt = 0}) async {
+  /// Load [series] and open the episode at [startAt]. With [autoPlay] false
+  /// the episode is only loaded (paused), e.g. when restoring the last
+  /// session on launch.
+  Future<void> loadSeries(Series series,
+      {int startAt = 0, bool autoPlay = true}) async {
     state = PlaybackQueueState(series: series, currentIndex: -1);
     if (series.episodes.isEmpty) return;
     final idx = startAt.clamp(0, series.episodes.length - 1);
-    await playAt(idx);
+    await playAt(idx, autoPlay: autoPlay);
   }
 
   /// Swap in a re-scanned series (e.g. after a name-clean config change)
@@ -87,12 +91,12 @@ class PlaybackQueueController extends StateNotifier<PlaybackQueueState> {
     state = PlaybackQueueState(series: series, currentIndex: idx < 0 ? -1 : idx);
   }
 
-  Future<void> playAt(int index) async {
+  Future<void> playAt(int index, {bool autoPlay = true}) async {
     final eps = state.episodes;
     if (index < 0 || index >= eps.length) return;
     state = PlaybackQueueState(series: state.series, currentIndex: index);
     await _engine.open(eps[index].path);
-    await _engine.play();
+    if (autoPlay) await _engine.play();
   }
 
   Future<void> next() async {

@@ -398,4 +398,69 @@ void main() {
     expect(fake.openCount, openCountBefore,
         reason: 'renameFolder must not interrupt playback');
   });
+
+  group('记住上次打开的文件夹', () {
+    Directory makeLib() {
+      final tmp = Directory.systemTemp.createTempSync('lib_restore_');
+      File('${tmp.path}/第1集.mp4').writeAsStringSync('x');
+      File('${tmp.path}/第2集.mp4').writeAsStringSync('x');
+      return tmp;
+    }
+
+    test('openFolder 后，新会话 restoreLastFolder 恢复到上次那一集且不自动播放',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final tmp = makeLib();
+      addTearDown(() => tmp.deleteSync(recursive: true));
+
+      final c1 = ProviderContainer(overrides: [
+        playerEngineProvider.overrideWithValue(FakePlayerEngine()),
+      ]);
+      addTearDown(c1.dispose);
+      c1.read(lastEpisodePersisterProvider);
+      await c1.read(libraryActionsProvider).openFolder(tmp.path);
+      await c1.read(playbackQueueProvider.notifier).playAt(1);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final fake = FakePlayerEngine();
+      var played = false;
+      fake.playingStream.listen((p) => played = played || p);
+      final c2 = ProviderContainer(overrides: [
+        playerEngineProvider.overrideWithValue(fake),
+      ]);
+      addTearDown(c2.dispose);
+      await c2.read(libraryActionsProvider).restoreLastFolder();
+      await Future<void>.delayed(Duration.zero);
+
+      final state = c2.read(playbackQueueProvider);
+      expect(state.episodes.length, 2);
+      expect(state.currentIndex, 1);
+      expect(fake.openedPath, endsWith('第2集.mp4'));
+      expect(played, isFalse);
+    });
+
+    test('没有记录时 restoreLastFolder 什么都不做', () async {
+      SharedPreferences.setMockInitialValues({});
+      final fake = FakePlayerEngine();
+      final c = ProviderContainer(overrides: [
+        playerEngineProvider.overrideWithValue(fake),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(libraryActionsProvider).restoreLastFolder();
+      expect(c.read(playbackQueueProvider).series, isNull);
+      expect(fake.openCount, 0);
+    });
+
+    test('记录的文件夹已不存在时 restoreLastFolder 什么都不做', () async {
+      SharedPreferences.setMockInitialValues(
+          {'last_library_folder_v1': '/definitely/not/here'});
+      final fake = FakePlayerEngine();
+      final c = ProviderContainer(overrides: [
+        playerEngineProvider.overrideWithValue(fake),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(libraryActionsProvider).restoreLastFolder();
+      expect(fake.openCount, 0);
+    });
+  });
 }

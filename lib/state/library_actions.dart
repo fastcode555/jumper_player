@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:jump_player/domain/library/library_models.dart';
 import 'package:jump_player/domain/library/library_scanner.dart';
+import 'package:jump_player/infra/config/preferences_library_store.dart';
 import 'package:jump_player/infra/fs/file_system_ops.dart';
 import 'package:jump_player/state/name_clean_providers.dart';
 import 'package:jump_player/state/playback_queue.dart';
@@ -19,11 +20,35 @@ class LibraryActions {
 
   FileSystemOps get _ops => _ref.read(fileSystemOpsProvider);
 
+  PreferencesLibraryStore get _store => _ref.read(libraryStoreProvider);
+
   Future<void> openFolder(String path) async {
     final config = _ref.read(nameCleanConfigProvider);
     final series = await _scanner.scan(path, config);
     _currentRoot = path;
+    await _store.saveLastFolder(path);
     await _queue.loadSeries(series);
+  }
+
+  /// Re-open the folder from the previous session, positioned on the episode
+  /// that was last selected, without starting playback. Does nothing if no
+  /// folder was remembered, it no longer exists, or a folder was already
+  /// opened in this session.
+  Future<void> restoreLastFolder() async {
+    final path = await _store.loadLastFolder();
+    if (path == null || !Directory(path).existsSync()) return;
+    final lastEpisode = await _store.loadLastEpisode();
+    await _ref.read(nameCleanConfigProvider.notifier).ready;
+    if (_currentRoot != null) return;
+    final config = _ref.read(nameCleanConfigProvider);
+    final series = await _scanner.scan(path, config);
+    if (_currentRoot != null) return;
+    _currentRoot = path;
+    final idx = lastEpisode == null
+        ? 0
+        : series.episodes.indexWhere((e) => e.path == lastEpisode);
+    await _queue.loadSeries(series,
+        startAt: idx < 0 ? 0 : idx, autoPlay: false);
   }
 
   Future<void> reapplyCurrent() async {
@@ -120,6 +145,20 @@ class LibraryActions {
 
 final libraryActionsProvider = Provider<LibraryActions>((ref) {
   return LibraryActions(LibraryScanner(), ref);
+});
+
+final libraryStoreProvider =
+    Provider<PreferencesLibraryStore>((ref) => PreferencesLibraryStore());
+
+/// Persists the currently selected episode whenever it changes, so
+/// [LibraryActions.restoreLastFolder] can resume on it next launch.
+final lastEpisodePersisterProvider = Provider<void>((ref) {
+  ref.listen<String?>(
+    playbackQueueProvider.select((s) => s.currentEpisode?.path),
+    (_, path) {
+      if (path != null) ref.read(libraryStoreProvider).saveLastEpisode(path);
+    },
+  );
 });
 
 final fileSystemOpsProvider =

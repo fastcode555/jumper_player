@@ -9,6 +9,7 @@ abstract class PlayerEngine {
   Future<void> seek(Duration position);
   Future<void> setVolume(double volume);
   Future<void> setAudioTrack(AudioTrackInfo track);
+  Future<void> setRate(double rate);
   Stream<Duration> get positionStream;
   Stream<bool> get playingStream;
   Stream<bool> get completedStream;
@@ -29,6 +30,7 @@ class FakePlayerEngine implements PlayerEngine {
   bool dropSeeks = false;
   double volume = 100;
   AudioTrackInfo? audioTrackSet;
+  double rate = 1.0;
   final _position = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
   final _completed = StreamController<bool>.broadcast();
@@ -64,6 +66,11 @@ class FakePlayerEngine implements PlayerEngine {
   Future<void> setAudioTrack(AudioTrackInfo track) async {
     audioTrackSet = track;
     _currentAudioTrack.add(track);
+  }
+
+  @override
+  Future<void> setRate(double rate) async {
+    this.rate = rate;
   }
 
   @override
