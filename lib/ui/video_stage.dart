@@ -8,7 +8,9 @@ import 'package:jump_player/state/playback_providers.dart';
 import 'package:jump_player/state/playback_queue.dart';
 import 'package:jump_player/state/ui_providers.dart';
 import 'package:jump_player/state/window_providers.dart';
+import 'package:jump_player/ui/console_panel.dart';
 import 'package:jump_player/ui/control_bar.dart';
+import 'package:jump_player/ui/skip_segments_panel.dart';
 import 'package:jump_player/ui/episode_sidebar.dart';
 
 class VideoStage extends ConsumerStatefulWidget {
@@ -154,6 +156,16 @@ class _VideoStageState extends ConsumerState<VideoStage> {
             children: [
               if (controller != null)
                 Video(controller: controller, controls: NoVideoControls),
+              if (ref.watch(consolePanelVisibleProvider))
+                const Align(
+                  alignment: Alignment.bottomLeft,
+                  child: ConsolePanel(),
+                ),
+              if (ref.watch(segmentsPanelVisibleProvider))
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: SkipSegmentsPanel(),
+                ),
               if (ref.watch(sidebarVisibleProvider))
                 const Align(
                   alignment: Alignment.centerRight,

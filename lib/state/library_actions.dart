@@ -5,8 +5,13 @@ import 'package:jump_player/domain/library/library_models.dart';
 import 'package:jump_player/domain/library/library_scanner.dart';
 import 'package:jump_player/infra/config/preferences_library_store.dart';
 import 'package:jump_player/infra/fs/file_system_ops.dart';
+import 'package:jump_player/infra/fs/folder_bookmarks.dart';
+import 'package:jump_player/state/app_log.dart';
+import 'package:jump_player/state/auto_segment_detector.dart';
+import 'package:jump_player/state/history_cleaner.dart';
 import 'package:jump_player/state/name_clean_providers.dart';
 import 'package:jump_player/state/playback_queue.dart';
+import 'package:jump_player/state/skip_segment_providers.dart';
 
 class LibraryActions {
   LibraryActions(this._scanner, this._ref);
@@ -22,12 +27,42 @@ class LibraryActions {
 
   PreferencesLibraryStore get _store => _ref.read(libraryStoreProvider);
 
+  void _log(String m) {
+    try {
+      _ref.read(appLogProvider.notifier).add(m);
+    } catch (_) {
+      // Logging must never break the caller (e.g. after app teardown).
+    }
+  }
+
   Future<void> openFolder(String path) async {
     final config = _ref.read(nameCleanConfigProvider);
     final series = await _scanner.scan(path, config);
     _currentRoot = path;
-    await _store.saveLastFolder(path);
+    final bookmark = await _ref.read(folderBookmarksProvider).create(path);
+    await _store.saveLastFolder(path, bookmark: bookmark);
+    _log('[文件夹] 打开 $path：${series.groups.length} 部剧，'
+        '${series.episodes.length} 集；访问书签${bookmark == null ? '保存失败' : '已保存'}');
     await _queue.loadSeries(series);
+    _detectSegments(series);
+  }
+
+  /// Background work after a folder is (re)loaded, never blocking playback:
+  /// drop records of videos deleted since, then find OP/ED of every show.
+  void _detectSegments(Series series) {
+    _cleanHistory();
+    _ref.read(autoSegmentDetectorProvider.notifier).analyzeSeries(series,
+        firstDir: _ref.read(playbackQueueProvider).currentGroupDirPath);
+  }
+
+  void _cleanHistory() {
+    final root = _currentRoot;
+    if (root == null) return;
+    _ref.read(historyCleanerProvider).cleanUnder(root).then((n) {
+      _log('[清理] $root 下已删除视频的记录：清掉 $n 条');
+    }).catchError((Object e) {
+      _log('[清理] 出错：$e');
+    });
   }
 
   /// Re-open the folder from the previous session, positioned on the episode
@@ -35,7 +70,11 @@ class LibraryActions {
   /// folder was remembered, it no longer exists, or a folder was already
   /// opened in this session.
   Future<void> restoreLastFolder() async {
-    final path = await _store.loadLastFolder();
+    final bookmark = await _store.loadLastBookmark();
+    final path = bookmark != null
+        ? await _ref.read(folderBookmarksProvider).resolve(bookmark)
+        : await _store.loadLastFolder();
+    _log('[文件夹] 启动恢复：${bookmark != null ? '用书签' : '没有书签，用路径'} → ${path ?? '无'}');
     if (path == null || !Directory(path).existsSync()) return;
     final lastEpisode = await _store.loadLastEpisode();
     await _ref.read(nameCleanConfigProvider.notifier).ready;
@@ -47,8 +86,10 @@ class LibraryActions {
     final idx = lastEpisode == null
         ? 0
         : series.episodes.indexWhere((e) => e.path == lastEpisode);
+    _log('[文件夹] 已恢复 $path：${series.episodes.length} 集，停在第 ${idx < 0 ? 1 : idx + 1} 集（未播放）');
     await _queue.loadSeries(series,
         startAt: idx < 0 ? 0 : idx, autoPlay: false);
+    _detectSegments(series);
   }
 
   Future<void> reapplyCurrent() async {
@@ -63,6 +104,7 @@ class LibraryActions {
 
   Future<void> renameEpisode(Episode ep, String newBaseName) async {
     final newPath = await _ops.rename(ep.path, newBaseName);
+    await _ref.read(skipSegmentsProvider.notifier).movePath(ep.path, newPath);
     final root = _currentRoot;
     if (root == null) return;
     final config = _ref.read(nameCleanConfigProvider);
@@ -87,6 +129,7 @@ class LibraryActions {
     }
     final oldDir = group.dirPath;
     final newDir = await _ops.renameDirectory(oldDir, newName);
+    await _ref.read(skipSegmentsProvider.notifier).moveDirectory(oldDir, newDir);
     final root = _currentRoot;
     if (root == null) return;
     final config = _ref.read(nameCleanConfigProvider);
@@ -116,6 +159,7 @@ class LibraryActions {
     final config = _ref.read(nameCleanConfigProvider);
     final series = await _scanner.scan(root, config);
     _queue.remapSeries(series);
+    _cleanHistory();
   }
 
   bool _dirHasVideo(String dir) {
@@ -146,6 +190,9 @@ class LibraryActions {
 final libraryActionsProvider = Provider<LibraryActions>((ref) {
   return LibraryActions(LibraryScanner(), ref);
 });
+
+final folderBookmarksProvider =
+    Provider<FolderBookmarks>((ref) => FolderBookmarks());
 
 final libraryStoreProvider =
     Provider<PreferencesLibraryStore>((ref) => PreferencesLibraryStore());

@@ -267,6 +267,15 @@ class _ControlBarState extends ConsumerState<ControlBar> {
                         await engine.setVolume(next ? 0 : 100);
                       },
                     ),
+                    IconButton(
+                      tooltip: '控制台',
+                      color: Colors.white,
+                      icon: const Icon(Icons.terminal),
+                      onPressed: () => ref
+                              .read(consolePanelVisibleProvider.notifier)
+                              .state =
+                          !ref.read(consolePanelVisibleProvider),
+                    ),
                     if (audioTracks.length > 1)
                       PopupMenuButton<AudioTrackInfo>(
                         tooltip: '音轨',
@@ -319,6 +328,15 @@ class _ControlBarState extends ConsumerState<ControlBar> {
                       color: Colors.white,
                       icon: const Icon(Icons.tune),
                       onPressed: () => showNameCleanConfigDialog(context),
+                    ),
+                    IconButton(
+                      tooltip: '跳过片段',
+                      color: Colors.white,
+                      icon: const Icon(Icons.content_cut),
+                      onPressed: () => ref
+                              .read(segmentsPanelVisibleProvider.notifier)
+                              .state =
+                          !ref.read(segmentsPanelVisibleProvider),
                     ),
                     if (dirPath != null) ...[
                       _skipField(

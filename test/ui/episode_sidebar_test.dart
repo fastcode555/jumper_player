@@ -7,6 +7,10 @@ import 'package:jump_player/state/library_actions.dart';
 import 'package:jump_player/state/playback_providers.dart';
 import 'package:jump_player/state/playback_queue.dart';
 import 'package:jump_player/ui/episode_sidebar.dart';
+import 'package:jump_player/domain/playback/skip_segment.dart';
+import 'package:jump_player/state/auto_segment_detector.dart';
+import 'package:jump_player/state/skip_segment_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// deleteEpisode always throws; all other methods are stubs.
 class _ThrowingActions implements LibraryActions {
@@ -255,5 +259,65 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('删除失败'), findsOneWidget);
+  });
+
+  group('已处理标记', () {
+    late ProviderContainer c;
+
+    Future<void> pump(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      c = ProviderContainer(overrides: [
+        playerEngineProvider.overrideWithValue(FakePlayerEngine()),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(playbackQueueProvider.notifier).loadSeries(
+            singleGroupSeries([
+              Episode(path: '/x/e1.mkv', fileName: 'e1.mkv'),
+              Episode(path: '/x/e2.mkv', fileName: 'e2.mkv'),
+              Episode(path: '/x/e3.mkv', fileName: 'e3.mkv'),
+            ], name: 'X'),
+          );
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: Scaffold(body: EpisodeSidebar())),
+      ));
+      await tester.pump();
+    }
+
+    testWidgets('有片段的集显示绿色标记，分析过但没找到的显示灰色，没处理的不显示',
+        (tester) async {
+      await pump(tester);
+      await c.read(skipSegmentsProvider.notifier).addAll({
+        '/x/e1.mkv': const SkipSegment(0, 90000),
+      });
+      await c
+          .read(analyzedEpisodesProvider.notifier)
+          .addAll(['/x/e1.mkv', '/x/e2.mkv']);
+      await tester.pump();
+
+      expect(find.byKey(const Key('episode-done-/x/e1.mkv')), findsOneWidget);
+      expect(find.byKey(const Key('episode-none-/x/e2.mkv')), findsOneWidget);
+      expect(find.byKey(const Key('episode-done-/x/e3.mkv')), findsNothing);
+      expect(find.byKey(const Key('episode-none-/x/e3.mkv')), findsNothing);
+      expect(find.byKey(const Key('group-done-/X')), findsNothing);
+    });
+
+    testWidgets('整部剧每集都处理过时，剧名旁显示已处理', (tester) async {
+      await pump(tester);
+      await c
+          .read(analyzedEpisodesProvider.notifier)
+          .addAll(['/x/e1.mkv', '/x/e2.mkv', '/x/e3.mkv']);
+      await tester.pump();
+      expect(find.byKey(const Key('group-done-/X')), findsOneWidget);
+    });
+
+    testWidgets('正在识别这部剧时剧名旁显示转圈', (tester) async {
+      await pump(tester);
+      c.read(autoSegmentDetectorProvider.notifier).state =
+          const AutoDetectState(
+              running: true, show: 'X', dirPath: '/X', done: 1, total: 3);
+      await tester.pump();
+      expect(find.byKey(const Key('group-detecting-/X')), findsOneWidget);
+    });
   });
 }

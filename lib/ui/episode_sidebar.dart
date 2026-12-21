@@ -1,12 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:jump_player/domain/library/library_models.dart';
+import 'package:jump_player/state/auto_segment_detector.dart';
 import 'package:jump_player/state/library_actions.dart';
 import 'package:jump_player/state/playback_queue.dart';
+import 'package:jump_player/state/skip_segment_providers.dart';
 import 'package:jump_player/ui/confirm_dialog.dart';
 import 'package:jump_player/ui/rename_episode_dialog.dart';
 import 'package:jump_player/ui/rename_folder_dialog.dart';
 
 final expandedGroupsProvider = StateProvider<Set<String>>((ref) => {});
+
+/// Marker in front of an episode: green scissors if it has skip segments
+/// (played over automatically), grey if detection ran but found nothing.
+Widget _episodeMark(Episode ep, int segments, bool analyzed) {
+  if (segments > 0) {
+    return Tooltip(
+      key: Key('episode-done-${ep.path}'),
+      message: '已处理：$segments 段片头片尾会自动跳过',
+      child: const Icon(Icons.content_cut, color: Colors.greenAccent, size: 16),
+    );
+  }
+  if (analyzed) {
+    return Tooltip(
+      key: Key('episode-none-${ep.path}'),
+      message: '已分析，没找到片头片尾',
+      child: const Icon(Icons.remove_circle_outline,
+          color: Colors.white38, size: 16),
+    );
+  }
+  return const SizedBox.shrink();
+}
 
 class EpisodeSidebar extends ConsumerWidget {
   const EpisodeSidebar({super.key});
@@ -17,6 +41,11 @@ class EpisodeSidebar extends ConsumerWidget {
     final controller = ref.read(playbackQueueProvider.notifier);
     final expanded = ref.watch(expandedGroupsProvider);
     final groups = state.series?.groups ?? const [];
+    final segments = ref.watch(skipSegmentsProvider);
+    final analyzed = ref.watch(analyzedEpisodesProvider);
+    final detecting = ref.watch(autoSegmentDetectorProvider);
+    bool processed(Episode e) =>
+        (segments[e.path]?.isNotEmpty ?? false) || analyzed.contains(e.path);
 
     final rows = <Widget>[];
     var globalIndex = 0;
@@ -67,6 +96,25 @@ class EpisodeSidebar extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (detecting.running && detecting.dirPath == group.dirPath)
+                Tooltip(
+                  key: Key('group-detecting-${group.dirPath}'),
+                  message: '正在识别片头片尾 ${detecting.done}/${detecting.total}',
+                  child: const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white70),
+                  ),
+                )
+              else if (group.episodes.isNotEmpty &&
+                  group.episodes.every(processed))
+                Tooltip(
+                  key: Key('group-done-${group.dirPath}'),
+                  message: '整部剧已处理，片头片尾会自动跳过',
+                  child: const Icon(Icons.check_circle,
+                      color: Colors.greenAccent, size: 16),
+                ),
               PopupMenuButton<String>(
                 key: Key('folder-menu-${group.dirPath}'),
                 icon: const Icon(Icons.more_vert, color: Colors.white70, size: 18),
@@ -104,6 +152,10 @@ class EpisodeSidebar extends ConsumerWidget {
           final selected = idx == state.currentIndex;
           rows.add(ListTile(
             dense: true,
+            minLeadingWidth: 16,
+            horizontalTitleGap: 8,
+            leading: _episodeMark(ep, segments[ep.path]?.length ?? 0,
+                analyzed.contains(ep.path)),
             selected: selected,
             selectedTileColor: Colors.white24,
             title: Text(

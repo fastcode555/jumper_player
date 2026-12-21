@@ -5,11 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:jump_player/domain/library/name_clean_config.dart';
 import 'package:jump_player/domain/playback/player_engine.dart';
 import 'package:jump_player/infra/fs/file_system_ops.dart';
+import 'package:jump_player/infra/fs/folder_bookmarks.dart';
 import 'package:jump_player/domain/library/library_models.dart';
 import 'package:jump_player/state/playback_providers.dart';
 import 'package:jump_player/state/playback_queue.dart';
 import 'package:jump_player/state/library_actions.dart';
 import 'package:jump_player/state/name_clean_providers.dart';
+import 'package:jump_player/state/skip_segment_providers.dart';
+import 'package:jump_player/domain/playback/skip_segment.dart';
 
 class _FakeOps implements FileSystemOps {
   _FakeOps(this.calls);
@@ -462,5 +465,46 @@ void main() {
       await c.read(libraryActionsProvider).restoreLastFolder();
       expect(fake.openCount, 0);
     });
+
+    test('有书签时按书签解析出的路径恢复（macOS 沙盒重启后靠书签拿回访问权限）',
+        () async {
+      final tmp = makeLib();
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      SharedPreferences.setMockInitialValues({
+        'last_library_folder_v1': '/stale/path',
+        'last_library_bookmark_v1': tmp.path,
+      });
+      final fake = FakePlayerEngine();
+      final c = ProviderContainer(overrides: [
+        playerEngineProvider.overrideWithValue(fake),
+        folderBookmarksProvider.overrideWithValue(FakeFolderBookmarks()),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(libraryActionsProvider).restoreLastFolder();
+      expect(c.read(playbackQueueProvider).episodes.length, 2);
+      expect(fake.openedPath, endsWith('第1集.mp4'));
+    });
+  });
+
+  test('打开文件夹后在后台清掉已删除视频的记录', () async {
+    final tmp = Directory.systemTemp.createTempSync('lib_clean_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    File('${tmp.path}/第1集.mp4').writeAsStringSync('x');
+    SharedPreferences.setMockInitialValues({
+      'episode_skip_segments_v1': '{"${tmp.path}/第1集.mp4":[[0,90000]],'
+          '"${tmp.path}/第0集.mp4":[[0,90000]]}',
+    });
+    final c = ProviderContainer(overrides: [
+      playerEngineProvider.overrideWithValue(FakePlayerEngine()),
+    ]);
+    addTearDown(c.dispose);
+
+    await c.read(libraryActionsProvider).openFolder(tmp.path);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(c.read(skipSegmentsProvider).keys.toList(),
+        ['${tmp.path}/第1集.mp4']);
+    expect(c.read(skipSegmentsProvider.notifier).segmentsFor(
+        '${tmp.path}/第1集.mp4'), const [SkipSegment(0, 90000)]);
   });
 }

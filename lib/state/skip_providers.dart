@@ -7,10 +7,13 @@ final skipStoreProvider =
 
 class SkipConfigController extends StateNotifier<Map<String, SkipConfig>> {
   SkipConfigController(this._store) : super(const {}) {
-    _load();
+    ready = _load();
   }
   final PreferencesSkipStore _store;
   bool _dirty = false;
+
+  /// Completes once the saved configs have been loaded.
+  late final Future<void> ready;
 
   Future<void> _load() async {
     final loaded = await _store.load();
@@ -32,6 +35,20 @@ class SkipConfigController extends StateNotifier<Map<String, SkipConfig>> {
     final copy = Map<String, SkipConfig>.from(state)..remove(dirPath);
     state = copy;
     await _store.save(copy);
+  }
+
+  /// Drops the config of every folder whose path matches [test].
+  /// Returns how many were dropped.
+  Future<int> removeWhere(bool Function(String dirPath) test) async {
+    await ready;
+    final copy = Map<String, SkipConfig>.from(state)
+      ..removeWhere((k, _) => test(k));
+    final removed = state.length - copy.length;
+    if (removed == 0) return 0;
+    _dirty = true;
+    state = copy;
+    await _store.save(copy);
+    return removed;
   }
 
   Future<void> _update(String dirPath, SkipConfig cfg) async {

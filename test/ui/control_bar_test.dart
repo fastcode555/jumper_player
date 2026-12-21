@@ -58,6 +58,9 @@ void main() {
       '静音',
       '自动连播：开',
       '命名配置',
+      '跳过片段',
+      '倍速',
+      '控制台',
     ]) {
       expect(
         find.descendant(of: wrapFinder, matching: find.byTooltip(tooltip)),

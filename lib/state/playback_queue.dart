@@ -33,6 +33,10 @@ class PlaybackQueueState {
 
   String? get currentGroupDirPath => _currentGroup?.dirPath;
 
+  /// Episodes of the show the current episode belongs to.
+  List<Episode> get currentGroupEpisodes =>
+      _currentGroup?.episodes ?? const [];
+
   /// The current episode's show name (e.g. "生命书") — the group title, not
   /// [Series.name], which is just the library root folder (e.g. "Downloads")
   /// and may bundle multiple shows.

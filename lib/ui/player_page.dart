@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:jump_player/state/app_log.dart';
 import 'package:jump_player/state/library_actions.dart';
 import 'package:jump_player/state/skip_watcher.dart';
 import 'package:jump_player/ui/video_stage.dart';
@@ -20,7 +21,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       try {
         await ref.read(libraryActionsProvider).restoreLastFolder();
       } catch (e) {
-        debugPrint('restoreLastFolder failed: $e');
+        ref.read(appLogProvider.notifier).add('[文件夹] 启动恢复失败：$e');
       }
     });
   }
