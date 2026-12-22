@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -308,5 +309,47 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     expect(opacityOf(tester), 0.0);
     expect(find.text('A · 第1集'), findsOneWidget);
+  });
+
+  MouseCursor stageCursor(WidgetTester tester) => tester
+      .widget<MouseRegion>(find.byKey(const Key('videoStageHoverRegion')))
+      .cursor;
+
+  testWidgets('播放中闲置隐藏控制层时鼠标指针也一起隐藏，移动鼠标恢复', (tester) async {
+    final engine = FakePlayerEngine();
+    await pumpStage(tester, engine);
+    await engine.play();
+    await tester.pump();
+    expect(stageCursor(tester), MouseCursor.defer);
+
+    await tester.pump(const Duration(seconds: 4));
+    expect(opacityOf(tester), 0.0);
+    expect(stageCursor(tester), SystemMouseCursors.none);
+
+    hover(tester);
+    await tester.pump();
+    expect(opacityOf(tester), 1.0);
+    expect(stageCursor(tester), MouseCursor.defer);
+  });
+
+  testWidgets('鼠标停在控制栏上时不自动隐藏，移开后闲置才隐藏', (tester) async {
+    final engine = FakePlayerEngine();
+    await pumpStage(tester, engine);
+    await engine.play();
+    await tester.pump();
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byType(ControlBar)));
+    await tester.pump();
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(opacityOf(tester), 1.0);
+
+    await mouse.moveTo(const Offset(400, 200));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    expect(opacityOf(tester), 0.0);
   });
 }

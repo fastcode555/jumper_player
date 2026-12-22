@@ -26,21 +26,50 @@ class _VideoStageState extends ConsumerState<VideoStage> {
   bool _controlsVisible = true;
   Timer? _idleTimer;
 
+  /// 鼠标当前停在哪些控件上（控制栏、各个浮层面板）。停在这些控件上时
+  /// 不自动隐藏，和常见播放器一致。
+  final Set<String> _hoveredChrome = {};
+
+  bool get _isPlaying => ref.read(isPlayingProvider).value ?? false;
+
   void _cancelIdleTimer() {
     _idleTimer?.cancel();
     _idleTimer = null;
   }
 
+  /// 播放中、且鼠标没停在控件上时，闲置 [_idleTimeout] 后隐藏控制层和鼠标指针。
   void _restartIdleTimer() {
     _cancelIdleTimer();
+    if (!_isPlaying || _hoveredChrome.isNotEmpty) return;
     _idleTimer = Timer(_idleTimeout, () {
-      if (mounted) setState(() => _controlsVisible = false);
+      if (!mounted || !_isPlaying || _hoveredChrome.isNotEmpty) return;
+      setState(() => _controlsVisible = false);
     });
   }
 
-  void _handleHover(bool isPlaying) {
-    setState(() => _controlsVisible = true);
-    isPlaying ? _restartIdleTimer() : _cancelIdleTimer();
+  void _showControls() {
+    if (!_controlsVisible) setState(() => _controlsVisible = true);
+    _restartIdleTimer();
+  }
+
+  void _setChromeHovered(String id, bool hovered) {
+    final changed =
+        hovered ? _hoveredChrome.add(id) : _hoveredChrome.remove(id);
+    if (changed) _showControls();
+  }
+
+  /// 给控制栏/面板包一层，记录鼠标是否停在上面。
+  Widget _chrome(String id, Widget child) => MouseRegion(
+        onEnter: (_) => _setChromeHovered(id, true),
+        onExit: (_) => _setChromeHovered(id, false),
+        child: child,
+      );
+
+  /// 面板被关掉时 MouseRegion 不一定会回调 onExit，这里手动清掉。
+  void _listenPanel(StateProvider<bool> provider, String id) {
+    ref.listen<bool>(provider, (_, visible) {
+      if (!visible) _setChromeHovered(id, false);
+    });
   }
 
   void _togglePlay() {
@@ -110,18 +139,12 @@ class _VideoStageState extends ConsumerState<VideoStage> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(videoControllerProvider);
-    final isPlaying = ref.watch(isPlayingProvider).value ?? false;
     final queue = ref.watch(playbackQueueProvider);
 
-    ref.listen<AsyncValue<bool>>(isPlayingProvider, (previous, next) {
-      final playing = next.value ?? false;
-      if (playing) {
-        _restartIdleTimer();
-      } else {
-        _cancelIdleTimer();
-        setState(() => _controlsVisible = true);
-      }
-    });
+    ref.listen<AsyncValue<bool>>(isPlayingProvider, (_, __) => _showControls());
+    _listenPanel(consolePanelVisibleProvider, 'console');
+    _listenPanel(segmentsPanelVisibleProvider, 'segments');
+    _listenPanel(sidebarVisibleProvider, 'sidebar');
 
     return CallbackShortcuts(
       bindings: {
@@ -150,26 +173,29 @@ class _VideoStageState extends ConsumerState<VideoStage> {
         autofocus: true,
         child: MouseRegion(
           key: const Key('videoStageHoverRegion'),
-          onHover: (_) => _handleHover(isPlaying),
+          // 控制层隐藏时连鼠标指针一起藏起来，动一下鼠标就恢复。
+          cursor:
+              _controlsVisible ? MouseCursor.defer : SystemMouseCursors.none,
+          onHover: (_) => _showControls(),
           child: Stack(
             fit: StackFit.expand,
             children: [
               if (controller != null)
                 Video(controller: controller, controls: NoVideoControls),
               if (ref.watch(consolePanelVisibleProvider))
-                const Align(
+                Align(
                   alignment: Alignment.bottomLeft,
-                  child: ConsolePanel(),
+                  child: _chrome('console', const ConsolePanel()),
                 ),
               if (ref.watch(segmentsPanelVisibleProvider))
-                const Align(
+                Align(
                   alignment: Alignment.centerLeft,
-                  child: SkipSegmentsPanel(),
+                  child: _chrome('segments', const SkipSegmentsPanel()),
                 ),
               if (ref.watch(sidebarVisibleProvider))
-                const Align(
+                Align(
                   alignment: Alignment.centerRight,
-                  child: EpisodeSidebar(),
+                  child: _chrome('sidebar', const EpisodeSidebar()),
                 ),
               Positioned.fill(
                 child: IgnorePointer(
@@ -185,11 +211,11 @@ class _VideoStageState extends ConsumerState<VideoStage> {
                           top: 0,
                           child: _episodeTitle(queue),
                         ),
-                        const Positioned(
+                        Positioned(
                           left: 0,
                           right: 0,
                           bottom: 0,
-                          child: ControlBar(),
+                          child: _chrome('bar', const ControlBar()),
                         ),
                       ],
                     ),
